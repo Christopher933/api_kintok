@@ -107,6 +107,8 @@ exports.search = async (body, { isPublic = true } = {}) => {
         // Status filters (admin)
         publication_status,
         business_status,
+        // Orden: 'price_asc' | 'price_desc'; cualquier otro valor = mas recientes
+        sort,
     } = body;
 
     // El SP filtra amenidades por nombre; el sitio web las manda por id (amenity_ids).
@@ -125,7 +127,7 @@ exports.search = async (body, { isPublic = true } = {}) => {
     const amenitiesStr = amenityNames.length > 0 ? amenityNames.join(',') : null;
 
     const [result] = await pool.query(
-        "CALL property_search(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "CALL property_search(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             property_type_id || null,
             operation_id || null,
@@ -152,6 +154,7 @@ exports.search = async (body, { isPublic = true } = {}) => {
             parseInt(page_size) || 10,
             isPublic ? "activo" : publication_status || null,
             business_status || null,
+            ["price_asc", "price_desc"].includes(sort) ? sort : null,
         ]
     );
     const data = isPublic
