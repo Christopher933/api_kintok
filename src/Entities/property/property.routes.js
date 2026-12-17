@@ -1,13 +1,14 @@
 const express = require("express");
 const router = express.Router();
 const controller = require("./property.controller");
-const { verifyAccess, authorizeModuleAction } = require("../../_shared/token");
+const { verifyAccess, optionalAccess, authorizeModuleAction } = require("../../_shared/token");
 
 router.get("/featured", controller.listFeatured);
-router.get("/detail/:id", controller.getDetail);
+// Publicas para el sitio web; con token del CRM devuelven ademas los datos internos.
+router.get("/detail/:id", optionalAccess, controller.getDetail);
 router.get("/overdue/list", verifyAccess, authorizeModuleAction("property", "view"), controller.listOverdue);
 router.post("/visit", controller.visitIncrement);
-router.post("/search", controller.search);
+router.post("/search", optionalAccess, controller.search);
 router.post("/upsert", verifyAccess, authorizeModuleAction("property", "create"), controller.upsert);
 
 // Imágenes

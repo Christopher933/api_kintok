@@ -170,6 +170,26 @@ exports.verifyAccess = async (req, res, next) => {
   }
 };
 
+/**
+ * Para rutas publicas que tambien usa el CRM: si llega un token valido deja
+ * req.user como verifyAccess; si no hay token o no es valido, sigue sin usuario
+ * (en vez de responder 401) y la ruta sirve solo la version publica.
+ */
+exports.optionalAccess = (req, res, next) => {
+  const auth = req.headers.authorization || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : auth;
+  if (!token) return next();
+  const continueAsPublic = { status: () => ({ json: () => next() }) };
+  return exports.verifyAccess(req, continueAsPublic, next);
+};
+
+/** true si el usuario autenticado puede ver datos internos de un modulo. */
+exports.canViewModule = (user, moduleKey) => {
+  if (!user) return false;
+  if (String(user.role_name || "").toLowerCase() === "super_admin") return true;
+  return Number(user.permissions?.[moduleKey]?.view || 0) === 1;
+};
+
 exports.authorizeRoles = (allowedRoles = []) => {
   const normalized = new Set((allowedRoles || []).map((r) => String(r).toLowerCase()));
   return (req, res, next) => {

@@ -30,21 +30,41 @@ const normalizeOverdueStatus = (value) => {
     return normalized;
 };
 
-exports.getDetail = async (id) => {
+// Campos de /search que describen la operacion interna (cliente, pagos): solo para el CRM.
+const PRIVATE_SEARCH_FIELDS = [
+    "active_transaction_id",
+    "active_transaction_type",
+    "active_transaction_status",
+    "active_transaction_customer_id",
+    "current_payment_id",
+    "current_payment_status",
+    "current_payment_balance_due",
+];
+
+/**
+ * isPublic: la peticion viene del sitio web (sin token del CRM). Entonces una
+ * propiedad no publicada no existe, y nunca se exponen el cliente, la
+ * transaccion ni los pagos.
+ */
+exports.getDetail = async (id, { isPublic = true } = {}) => {
     const [result] = await pool.query("CALL property_get_detail(?)", [id]);
-    if (!result?.[0]?.[0]) {
+    const property = result?.[0]?.[0];
+    if (!property || (isPublic && property.publication_status !== "activo")) {
         throw { status: 404, message: "Propiedad no encontrada" };
     }
+    const agents = result[6] || [];
     return {
-        property: result[0][0],
+        property,
         industrial: result[1][0] || null,
         residential: result[2][0] || null,
         land: result[3][0] || null,
         amenities: result[4],
         images: result[5],
-        agents: result[6],
-        active_transaction: result[7][0] || null,
-        current_payment: result[8][0] || null,
+        agents: isPublic
+            ? agents.map(({ id, full_name, phone, bio, image_url }) => ({ id, full_name, phone, bio, image_url }))
+            : agents,
+        active_transaction: isPublic ? null : result[7][0] || null,
+        current_payment: isPublic ? null : result[8][0] || null,
     };
 };
 
@@ -54,7 +74,7 @@ exports.visitIncrement = async (body) => {
     return { message: "Visit incremented" };
 };
 
-exports.search = async (body) => {
+exports.search = async (body, { isPublic = true } = {}) => {
     const {
         property_type_id,
         operation_id,
@@ -89,10 +109,20 @@ exports.search = async (body) => {
         business_status,
     } = body;
 
-    // Convert amenities array to comma-separated string for the SP
-    const amenitiesStr = Array.isArray(amenities) && amenities.length > 0
-        ? amenities.join(',')
-        : null;
+    // El SP filtra amenidades por nombre; el sitio web las manda por id (amenity_ids).
+    let amenityNames = Array.isArray(amenities) ? amenities : [];
+    const amenityIds = Array.isArray(body.amenity_ids)
+        ? [...new Set(body.amenity_ids.map(Number).filter(Number.isInteger))]
+        : [];
+    if (amenityNames.length === 0 && amenityIds.length > 0) {
+        const [rows] = await pool.query("SELECT name FROM amenity WHERE id IN (?)", [amenityIds]);
+        amenityNames = rows.map(r => r.name);
+        // Ids que no existen: sin este guardia el filtro se descartaba y salia todo.
+        if (amenityNames.length < amenityIds.length) {
+            return { meta: { total_records: 0, page_number: 1, page_size: parseInt(page_size) || 10, total_pages: 0 }, data: [] };
+        }
+    }
+    const amenitiesStr = amenityNames.length > 0 ? amenityNames.join(',') : null;
 
     const [result] = await pool.query(
         "CALL property_search(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -120,13 +150,20 @@ exports.search = async (body) => {
             amenitiesStr,
             parseInt(page_number) || 1,
             parseInt(page_size) || 10,
-            publication_status || null,
+            isPublic ? "activo" : publication_status || null,
             business_status || null,
         ]
     );
+    const data = isPublic
+        ? result[1].map(row => {
+            const clean = { ...row };
+            PRIVATE_SEARCH_FIELDS.forEach(f => delete clean[f]);
+            return clean;
+        })
+        : result[1];
     return {
         meta: result[0][0],
-        data: result[1],
+        data,
     };
 };
 

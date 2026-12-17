@@ -1,4 +1,5 @@
 const processor = require("./property.processor");
+const { canViewModule } = require("../../_shared/token");
 
 exports.listFeatured = async (req, res) => {
     try {
@@ -11,7 +12,7 @@ exports.listFeatured = async (req, res) => {
 
 exports.getDetail = async (req, res) => {
     try {
-        const data = await processor.getDetail(req.params.id);
+        const data = await processor.getDetail(req.params.id, { isPublic: !canViewModule(req.user, "property") });
         res.status(200).send(data);
     } catch (error) {
         res.status(error.status || 500).send({ message: error.message });
@@ -29,7 +30,7 @@ exports.visitIncrement = async (req, res) => {
 
 exports.search = async (req, res) => {
     try {
-        const data = await processor.search(req.body);
+        const data = await processor.search(req.body, { isPublic: !canViewModule(req.user, "property") });
         res.status(200).send(data);
     } catch (error) {
         res.status(error.status || 500).send({ message: error.message });
