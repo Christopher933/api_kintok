@@ -99,6 +99,7 @@ exports.search = async (body, { isPublic = true } = {}) => {
         industrial_park,
         // Advanced: Land
         land_use_id,
+        topography_id,
         // Amenities (array of names)
         amenities,
         // Pagination
@@ -127,7 +128,7 @@ exports.search = async (body, { isPublic = true } = {}) => {
     const amenitiesStr = amenityNames.length > 0 ? amenityNames.join(',') : null;
 
     const [result] = await pool.query(
-        "CALL property_search(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "CALL property_search(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             property_type_id || null,
             operation_id || null,
@@ -155,6 +156,7 @@ exports.search = async (body, { isPublic = true } = {}) => {
             isPublic ? "activo" : publication_status || null,
             business_status || null,
             ["price_asc", "price_desc"].includes(sort) ? sort : null,
+            topography_id || null,
         ]
     );
     const data = isPublic
