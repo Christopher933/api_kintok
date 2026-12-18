@@ -42,8 +42,6 @@ const PRIVATE_SEARCH_FIELDS = [
 ];
 
 const BUSINESS_STATUSES = ["disponible", "apartado", "vendido", "rentado"];
-// Ya cerradas: se muestran en la seccion "Propiedades vendidas" como historial.
-const CLOSED_BUSINESS_STATUSES = ["vendido", "rentado"];
 const DEFAULT_PUBLIC_BUSINESS_STATUS = "disponible,apartado";
 
 /**
@@ -60,25 +58,14 @@ const publicBusinessStatus = (value) => {
 };
 
 /**
- * Al cerrar una venta o renta, el CRM deja la propiedad en "inactivo" (ver
- * property_transaction_close/register). Por eso las cerradas son publicas aunque
- * esten inactivas; una inactiva que sigue disponible, en cambio, no existe para el sitio.
- */
-const isPubliclyVisible = (publicationStatus, businessStatus) =>
-    publicationStatus === "activo" || CLOSED_BUSINESS_STATUSES.includes(businessStatus);
-
-const onlyClosedStatuses = (statusList) =>
-    statusList.split(",").every(s => CLOSED_BUSINESS_STATUSES.includes(s));
-
-/**
  * isPublic: la peticion viene del sitio web (sin token del CRM). Entonces una
- * propiedad no publicada no existe (salvo las ya vendidas o rentadas), y nunca se exponen el cliente, la
- * transaccion ni los pagos.
+ * propiedad inactiva no existe (Activa/Inactiva = visible/oculta en el sitio), y
+ * nunca se exponen el cliente, la transaccion ni los pagos.
  */
 exports.getDetail = async (id, { isPublic = true } = {}) => {
     const [result] = await pool.query("CALL property_get_detail(?)", [id]);
     const property = result?.[0]?.[0];
-    if (!property || (isPublic && !isPubliclyVisible(property.publication_status, property.business_status))) {
+    if (!property || (isPublic && property.publication_status !== "activo")) {
         throw { status: 404, message: "Propiedad no encontrada" };
     }
     const agents = result[6] || [];
@@ -156,10 +143,6 @@ exports.search = async (body, { isPublic = true } = {}) => {
     }
     const amenitiesStr = amenityNames.length > 0 ? amenityNames.join(',') : null;
 
-    const publicStatuses = isPublic ? publicBusinessStatus(business_status) : null;
-    // Pedir solo cerradas incluye las inactivas: el CRM las desactiva al cerrar la operacion.
-    const publicPublication = publicStatuses && onlyClosedStatuses(publicStatuses) ? null : "activo";
-
     const [result] = await pool.query(
         "CALL property_search(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
@@ -186,8 +169,8 @@ exports.search = async (body, { isPublic = true } = {}) => {
             amenitiesStr,
             parseInt(page_number) || 1,
             parseInt(page_size) || 10,
-            isPublic ? publicPublication : publication_status || null,
-            isPublic ? publicStatuses : business_status || null,
+            isPublic ? "activo" : publication_status || null,
+            isPublic ? publicBusinessStatus(business_status) : business_status || null,
             ["price_asc", "price_desc"].includes(sort) ? sort : null,
             topography_id || null,
         ]
