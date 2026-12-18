@@ -145,7 +145,9 @@ exports.simulatePlan = async (body = {}) => {
 
     for (let i = 1; i <= plazoMeses; i += 1) {
         const balanceBefore = saldo;
-        const mensualidad = mensualidadBase;
+        // Igual que sale_payment_generate: el ultimo pago liquida el saldo exacto
+        // (la mensualidad va redondeada y sin esto quedaban centavos pendientes).
+        const mensualidad = i === plazoMeses ? balanceBefore : mensualidadBase;
         let interest = 0;
         let capital = mensualidad;
         let balanceAfter = 0;

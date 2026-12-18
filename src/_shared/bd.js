@@ -15,6 +15,10 @@ const createPool = mysql.createPool({
     queueLimit: 0,
     enableKeepAlive: true,
     keepAliveInitialDelay: 0,
+    // Columnas DATE (vencimientos, inicio/fin de renta) salen como 'YYYY-MM-DD'.
+    // Como Date, el servidor (UTC) las serializaba a medianoche UTC y el admin en
+    // Tijuana las mostraba un dia antes (01/09 se veia 31/08).
+    dateStrings: ['DATE'],
 });
 
 exports.pool = createPool;
